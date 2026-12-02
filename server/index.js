@@ -13,7 +13,25 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = process.env.PORT || 5000;
 // true => so'rov kelgan origin'ga ruxsat beriladi (dev uchun qulay)
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || true;
+const rawOrigin = process.env.CLIENT_ORIGIN?.trim().replace(/\/+$/, '');
+const CLIENT_ORIGIN = rawOrigin || true;
+
+const isLocalHost = (host = '') => /^(localhost|127\.0\.0\.1|\[::1\]|::1)(:\d+)?$/i.test(host);
+
+const getPublicBaseUrl = (req) => {
+  if (process.env.PUBLIC_URL?.trim()) {
+    return process.env.PUBLIC_URL.trim().replace(/\/+$/, '');
+  }
+  if (process.env.RAILWAY_PUBLIC_DOMAIN?.trim()) {
+    const domain = process.env.RAILWAY_PUBLIC_DOMAIN.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    return `https://${domain}`;
+  }
+  const host = req?.get?.('host');
+  if (host && !isLocalHost(host)) {
+    return `${req.protocol}://${host}`;
+  }
+  return null;
+};
 
 const MAX_PARTICIPANTS = 16;
 
@@ -54,25 +72,57 @@ const normalizeRoomId = (value) => String(value || '').trim().toLowerCase();
 /*  Express                                                           */
 /* ------------------------------------------------------------------ */
 const app = express();
+app.set('trust proxy', 1); // Railway / Render reverse-proxy ortida ishlaydi
 app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
 app.use(express.json());
 
+/**
+ * STUN — qatnashchiga "tashqi IP manzilim qanday?" deb bilish uchun.
+ * TURN — STUN yetmaganda (mobil internet, qattiq NAT, korporativ Wi-Fi)
+ *        trafikni relay qilib beradigan server. Busiz ba'zi do'stlar ulanmaydi.
+ *
+ * O'z TURN'ingizni .env orqali bersangiz shu ishlatiladi; bermasangiz
+ * OpenRelay'ning bepul ommaviy TURN'i zaxira sifatida qo'shiladi.
+ */
 const iceServers = () => {
   const list = [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    {
+      urls: [
+        'stun:stun.l.google.com:19302',
+        'stun:stun1.l.google.com:19302',
+        'stun:stun.cloudflare.com:3478',
+      ],
+    },
   ];
+
   if (process.env.TURN_URL) {
     list.push({
       urls: process.env.TURN_URL.split(',').map((s) => s.trim()).filter(Boolean),
       username: process.env.TURN_USERNAME,
       credential: process.env.TURN_CREDENTIAL,
     });
+  } else if (process.env.DISABLE_PUBLIC_TURN !== '1') {
+    // Bepul ommaviy zaxira TURN (kafolat yo'q, lekin ko'p holatda qutqaradi)
+    list.push({
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+      ],
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    });
   }
+
   return list;
 };
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, app: 'QosimMeet', rooms: rooms.size, uptime: process.uptime() });
+});
+
+app.get('/api/config', (req, res) => {
+  res.json({ publicUrl: getPublicBaseUrl(req) });
 });
 
 // Frontend WebRTC konfiguratsiyasini shu yerdan oladi
@@ -258,7 +308,11 @@ io.on('connection', (socket) => {
   });
 });
 
-httpServer.listen(PORT, () => {
-  console.log(`\n  QosimMeet server tayyor -> http://localhost:${PORT}`);
-  console.log(`  Frontend (dev) -> http://localhost:5273\n`);
+httpServer.listen(PORT, '0.0.0.0', () => {
+  const prod = fs.existsSync(clientDist);
+  const publicUrl = getPublicBaseUrl();
+  console.log(`\n  QosimMeet server tayyor -> ${publicUrl || `http://localhost:${PORT}`}`);
+  console.log(prod
+    ? '  Build topildi — to‘liq ilova shu manzildan ishlaydi.\n'
+    : '  Frontend (dev) -> http://localhost:5273\n');
 });

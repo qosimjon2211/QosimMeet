@@ -115,3 +115,15 @@ export const MoreIcon = (p) => (
     <path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" />
   </Svg>
 );
+
+export const ShieldIcon = (p) => (
+  <Svg {...p}>
+    <path d="M12 1L3 5v6c0 5.1 3.8 9.9 9 11 5.2-1.1 9-5.9 9-11V5l-9-4zm-1.2 15.2l-3.5-3.5 1.4-1.4 2.1 2.1 5-5 1.4 1.4-6.4 6.4z" />
+  </Svg>
+);
+
+export const LeaveIcon = (p) => (
+  <Svg {...p}>
+    <path d="M10 17l1.4-1.4L8.8 13H16v-2H8.8l2.6-2.6L10 7l-5 5 5 5zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z" />
+  </Svg>
+);

@@ -6,15 +6,33 @@ import VideoTile from '../components/VideoTile.jsx';
 import Controls from '../components/Controls.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import {
-  MicIcon, MicOffIcon, CamIcon, CamOffIcon, CopyIcon,
+  MicIcon, MicOffIcon, CamIcon, CamOffIcon, CopyIcon, LeaveIcon,
 } from '../components/Icons.jsx';
 
 const NAME_KEY = 'qosimmeet:name';
 
+const copyToClipboard = async (text) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  }
+};
+
 /* ====================================================================== */
 /*  LOBBY — uchrashuvga kirishdan oldingi ekran                           */
 /* ====================================================================== */
-function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo }) {
+function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo, shareUrl, onCopy, copied, showLocalhostWarning }) {
   const videoRef = useRef(null);
   const { localStream, micOn, camOn, toggleMic, toggleCam, mediaError, retryMedia } = meeting;
 
@@ -26,9 +44,10 @@ function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo }) {
 
   const peopleText = () => {
     if (!roomInfo) return 'Xona tekshirilmoqda...';
-    if (!roomInfo.count) return 'Bu uchrashuvda hali hech kim yo‘q';
-    if (roomInfo.count === 1) return `${roomInfo.names[0]} kutib turibdi`;
-    return `${roomInfo.names.slice(0, 2).join(', ')} va yana ${roomInfo.count - 2 > 0 ? roomInfo.count - 2 : 0} kishi ichkarida`;
+    if (!roomInfo.count) return 'Bu uchrashuvda hali hech kim yo‘q — birinchi bo‘lasiz';
+    if (roomInfo.count === 1) return `${roomInfo.names[0]} sizni kutib turibdi`;
+    const rest = roomInfo.count - 2;
+    return `${roomInfo.names.slice(0, 2).join(', ')}${rest > 0 ? ` va yana ${rest} kishi` : ''} ichkarida`;
   };
 
   return (
@@ -36,7 +55,7 @@ function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo }) {
       <header className="lobby__nav">
         <div className="logo">
           <span className="logo__mark">Q</span>
-          <span className="logo__text">QosimMeet</span>
+          <span className="logo__text">Qosim<b>Meet</b></span>
         </div>
       </header>
 
@@ -58,7 +77,7 @@ function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo }) {
           <div className="lobby__preview-controls">
             <button
               type="button"
-              className={`ctrl ctrl--round ${micOn ? 'ctrl--active' : 'ctrl--danger'}`}
+              className={`ctrl ctrl--round ${micOn ? 'ctrl--on' : 'ctrl--off'}`}
               onClick={toggleMic}
               aria-label="Mikrofon"
             >
@@ -66,7 +85,7 @@ function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo }) {
             </button>
             <button
               type="button"
-              className={`ctrl ctrl--round ${camOn ? 'ctrl--active' : 'ctrl--danger'}`}
+              className={`ctrl ctrl--round ${camOn ? 'ctrl--on' : 'ctrl--off'}`}
               onClick={toggleCam}
               aria-label="Kamera"
             >
@@ -100,8 +119,16 @@ function Lobby({ roomId, name, setName, meeting, onJoin, roomInfo }) {
           </button>
 
           <div className="lobby__code">
-            <span>Uchrashuv kodi</span>
-            <code>{roomId}</code>
+            Uchrashuv havolasi
+            <code>{shareUrl}</code>
+            <button type="button" className="lobby__copy" onClick={onCopy}>
+              <CopyIcon size={15} /> {copied ? 'Havola nusxalandi!' : 'Havolani nusxalash'}
+            </button>
+            {showLocalhostWarning && (
+              <p className="lobby__warn">
+                Hozir localhost manzildasiz — bu havola boshqa odamda ochilmaydi. Boshqalarni taklif qilish uchun Railway havolasidan foydalaning.
+              </p>
+            )}
           </div>
 
           {mediaError && (
@@ -130,6 +157,21 @@ export default function Room() {
   const [unread, setUnread] = useState(0);
   const [roomInfo, setRoomInfo] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [clock, setClock] = useState(() => new Date());
+  const [publicUrl, setPublicUrl] = useState(
+    () => (import.meta.env.VITE_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
+  );
+
+  useEffect(() => {
+    fetch('/api/config')
+      .then((r) => r.json())
+      .then((d) => { if (d?.publicUrl) setPublicUrl(d.publicUrl.replace(/\/+$/, '')); })
+      .catch(() => {});
+  }, []);
+
+  const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+  const shareUrl = publicUrl ? `${publicUrl}/${roomId}` : window.location.href;
+  const showLocalhostWarning = isLocalhost && !publicUrl;
 
   const meeting = useMeeting({ roomId, displayName: name.trim() || 'Mehmon' });
   const {
@@ -141,7 +183,12 @@ export default function Room() {
 
   useEffect(() => { if (name) localStorage.setItem(NAME_KEY, name); }, [name]);
 
-  // Lobby'da xona haqida ma'lumot
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Lobby'da xona haqida ma'lumotni yangilab turamiz
   useEffect(() => {
     if (phase !== 'lobby') return;
     let alive = true;
@@ -156,7 +203,7 @@ export default function Room() {
     return () => { alive = false; clearInterval(t); };
   }, [phase, roomId]);
 
-  // O'qilmagan xabarlar
+  // O'qilmagan xabarlar hisobi
   useEffect(() => {
     if (!messages.length) return;
     const last = messages[messages.length - 1];
@@ -166,7 +213,7 @@ export default function Room() {
 
   useEffect(() => { if (panel === 'chat') setUnread(0); }, [panel]);
 
-  // Klaviatura qisqartmalari (Google Meet'dagidek)
+  // Klaviatura qisqartmalari
   useEffect(() => {
     if (phase !== 'in-call') return;
     const onKey = (e) => {
@@ -174,10 +221,11 @@ export default function Room() {
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'd') { e.preventDefault(); toggleMic(); }
       else if ((e.ctrlKey || e.metaKey) && key === 'e') { e.preventDefault(); toggleCam(); }
-      else if (key === 'm' && !e.ctrlKey && !e.metaKey) toggleMic();
-      else if (key === 'v' && !e.ctrlKey && !e.metaKey) toggleCam();
-      else if (key === 'c' && !e.ctrlKey && !e.metaKey) setPanel((p) => (p === 'chat' ? null : 'chat'));
-      else if (key === 'p' && !e.ctrlKey && !e.metaKey) setPanel((p) => (p === 'people' ? null : 'people'));
+      else if (e.ctrlKey || e.metaKey) return;
+      else if (key === 'm') toggleMic();
+      else if (key === 'v') toggleCam();
+      else if (key === 'c') setPanel((p) => (p === 'chat' ? null : 'chat'));
+      else if (key === 'p') setPanel((p) => (p === 'people' ? null : 'people'));
       else if (key === 'escape') setPanel(null);
     };
     window.addEventListener('keydown', onKey);
@@ -196,16 +244,16 @@ export default function Room() {
   const others = spotlight ? everyone.filter((p) => p.socketId !== spotlight.socketId) : [];
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
+    if (await copyToClipboard(shareUrl)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch { /* ignore */ }
+    }
   };
 
   const handleJoin = () => { if (name.trim()) join(); };
+  const isSpeaking = (p) => speaking.has(p.isSelf ? 'self' : p.socketId);
 
-  /* --------------------------- EKRANLAR --------------------------- */
+  /* ----------------------------- EKRANLAR ----------------------------- */
   if (phase === 'lobby' || phase === 'joining') {
     return (
       <Lobby
@@ -215,6 +263,10 @@ export default function Room() {
         meeting={meeting}
         onJoin={handleJoin}
         roomInfo={roomInfo}
+        shareUrl={shareUrl}
+        onCopy={copyLink}
+        copied={copied}
+        showLocalhostWarning={showLocalhostWarning}
       />
     );
   }
@@ -222,13 +274,14 @@ export default function Room() {
   if (phase === 'ended' || phase === 'error') {
     return (
       <div className="ended">
-        <h1>{phase === 'error' ? 'Ulanib bo‘lmadi' : 'Uchrashuv tark etildi'}</h1>
+        <div className="ended__icon"><LeaveIcon size={34} /></div>
+        <h1>{phase === 'error' ? 'Ulanib bo‘lmadi' : 'Uchrashuvni tark etdingiz'}</h1>
         {error && <p className="ended__err">{error}</p>}
         <div className="ended__actions">
           <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
             Qayta qo‘shilish
           </button>
-          <button type="button" className="btn btn--ghost" onClick={() => navigate('/')}>
+          <button type="button" className="btn btn--glass" onClick={() => navigate('/')}>
             Bosh sahifaga
           </button>
         </div>
@@ -236,18 +289,28 @@ export default function Room() {
     );
   }
 
-  const gridClass = `stage__grid stage__grid--${Math.min(everyone.length, 9)}`;
-
   return (
-    <div className={`room ${panel ? 'room--panel' : ''}`}>
+    <div className="room">
       <main className="stage">
+        <div className="stage__topbar">
+          <div className="pill">
+            <span className="pill__code">{roomId}</span>
+            <button type="button" onClick={copyLink} title={copied ? 'Nusxalandi!' : 'Havolani nusxalash'}>
+              <CopyIcon size={16} />
+            </button>
+          </div>
+          <div className="pill pill--plain">
+            {clock.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </div>
+
         {spotlight ? (
           <div className="stage__spotlight">
             <div className="stage__main">
               <VideoTile
                 user={spotlight}
                 isSelf={spotlight.isSelf}
-                speaking={speaking.has(spotlight.isSelf ? 'self' : spotlight.socketId)}
+                speaking={isSpeaking(spotlight)}
                 pinned={pinned === spotlight.socketId}
                 onPin={setPinned}
                 canKick={self.isHost}
@@ -261,8 +324,7 @@ export default function Room() {
                     key={p.socketId}
                     user={p}
                     isSelf={p.isSelf}
-                    speaking={speaking.has(p.isSelf ? 'self' : p.socketId)}
-                    pinned={false}
+                    speaking={isSpeaking(p)}
                     onPin={setPinned}
                     compact
                   />
@@ -271,13 +333,13 @@ export default function Room() {
             )}
           </div>
         ) : (
-          <div className={gridClass}>
+          <div className={`stage__grid stage__grid--${Math.min(everyone.length, 9)}`}>
             {everyone.map((p) => (
               <VideoTile
                 key={p.socketId}
                 user={p}
                 isSelf={p.isSelf}
-                speaking={speaking.has(p.isSelf ? 'self' : p.socketId)}
+                speaking={isSpeaking(p)}
                 pinned={pinned === p.socketId}
                 onPin={setPinned}
                 canKick={self.isHost}
@@ -287,21 +349,25 @@ export default function Room() {
           </div>
         )}
 
-        {/* Faqat o'zim xonadaman -> havolani ulashish taklifi */}
+        {/* Yolg'iz bo'lsa — havolani ulashish taklifi */}
         {participants.length === 0 && (
           <div className="invite">
-            <h3>Hozircha xonada yolg‘izsiz</h3>
+            <h3>Hozircha yolg‘izsiz</h3>
             <p>Do‘stlaringizni chaqirish uchun shu havolani yuboring:</p>
+            {showLocalhostWarning && (
+              <p className="invite__warn">
+                Diqqat: hozir localhost manzildasiz — bu havola boshqalarda ochilmaydi. Railway havolasidan foydalaning.
+              </p>
+            )}
             <div className="invite__link">
-              <code>{window.location.href}</code>
+              <code>{shareUrl}</code>
               <button type="button" onClick={copyLink}>
-                <CopyIcon size={18} /> {copied ? 'Nusxalandi!' : 'Nusxalash'}
+                <CopyIcon size={18} /> {copied ? 'Nusxalandi!' : 'Havolani nusxalash'}
               </button>
             </div>
           </div>
         )}
 
-        {/* Reaksiyalar */}
         <div className="reactions">
           {reactions.map((r) => (
             <div key={r.id} className="reaction">
@@ -311,16 +377,8 @@ export default function Room() {
           ))}
         </div>
 
-        {/* Bildirishnomalar */}
         <div className="toasts">
           {toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}
-        </div>
-
-        <div className="stage__roomcode">
-          <span>{roomId}</span>
-          <button type="button" onClick={copyLink} title="Havolani nusxalash">
-            <CopyIcon size={16} />
-          </button>
         </div>
       </main>
 

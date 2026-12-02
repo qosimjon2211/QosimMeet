@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CamIcon, ScreenIcon, ChatIcon, PeopleIcon } from '../components/Icons.jsx';
+import { CamIcon, ScreenIcon, ChatIcon, PeopleIcon, ShieldIcon } from '../components/Icons.jsx';
 
 const NAME_KEY = 'qosimmeet:name';
+
+const SHOWCASE = [
+  { cls: 'a', letter: 'Q' },
+  { cls: 'b', letter: 'A' },
+  { cls: 'c', letter: 'D' },
+  { cls: 'd', letter: 'S' },
+];
 
 export default function Home() {
   const navigate = useNavigate();
@@ -16,11 +23,9 @@ export default function Home() {
   }, [name]);
 
   const requireName = () => {
-    if (!name.trim()) {
-      setErr('Avval ismingizni kiriting');
-      return false;
-    }
-    return true;
+    if (name.trim()) return true;
+    setErr('Avval ismingizni kiriting');
+    return false;
   };
 
   const createMeeting = async () => {
@@ -41,11 +46,9 @@ export default function Home() {
   const joinMeeting = (e) => {
     e.preventDefault();
     if (!requireName()) return;
-    const clean = code.trim().toLowerCase().replace(/\s+/g, '');
-    if (!clean) {
-      setErr('Uchrashuv kodini kiriting');
-      return;
-    }
+    // Havola ham, kod ham qabul qilinadi
+    const clean = code.trim().toLowerCase().replace(/\s+/g, '').split('/').filter(Boolean).pop();
+    if (!clean) { setErr('Uchrashuv kodini kiriting'); return; }
     navigate(`/${clean}`);
   };
 
@@ -54,20 +57,32 @@ export default function Home() {
       <header className="home__nav">
         <div className="logo">
           <span className="logo__mark">Q</span>
-          <span className="logo__text">QosimMeet</span>
+          <span className="logo__text">Qosim<b>Meet</b></span>
         </div>
-        <span className="home__nav-right">Video uchrashuvlar — bepul va cheklovsiz</span>
+        <span className="tag">
+          <span className="tag__dot" />
+          Server ishlayapti
+        </span>
       </header>
 
       <main className="home__main">
-        <section className="home__hero">
-          <h1>Video uchrashuvlar — endi hammaga qulay</h1>
+        <section>
+          <span className="home__eyebrow">
+            <ShieldIcon size={14} />
+            P2P • uchdan-uchiga shifrlangan • ro‘yxatdan o‘tish shart emas
+          </span>
+
+          <h1>
+            Suhbat uchun<br />
+            <em>eshik ochib</em> qo‘ying
+          </h1>
+
           <p className="home__lead">
-            QosimMeet bilan do‘stlaringiz va jamoangiz bilan xavfsiz, sifatli video
-            aloqada bo‘ling. Hech qanday ro‘yxatdan o‘tish shart emas — kodni ulashing, tamom.
+            Bitta havola — va do‘stlaringiz brauzerdan to‘g‘ridan-to‘g‘ri siz bilan
+            gaplashadi. Video server orqali emas, qurilmadan qurilmaga uzatiladi.
           </p>
 
-          <div className="home__form">
+          <div className="card home__card">
             <label className="input">
               <span>Ismingiz</span>
               <input
@@ -75,22 +90,26 @@ export default function Home() {
                 onChange={(e) => { setName(e.target.value); setErr(''); }}
                 placeholder="Masalan: Qosim"
                 maxLength={40}
+                onKeyDown={(e) => { if (e.key === 'Enter') createMeeting(); }}
               />
             </label>
 
             <div className="home__actions">
-              <button type="button" className="btn btn--primary" onClick={createMeeting} disabled={busy}>
+              <button type="button" className="btn btn--primary btn--big" onClick={createMeeting} disabled={busy}>
                 <CamIcon size={20} />
-                {busy ? 'Yaratilmoqda...' : 'Yangi uchrashuv'}
+                {busy ? 'Xona yaratilmoqda...' : 'Uchrashuv boshlash'}
               </button>
+
+              <div className="divider">yoki</div>
 
               <form className="home__join" onSubmit={joinMeeting}>
                 <input
+                  className="field-input"
                   value={code}
                   onChange={(e) => { setCode(e.target.value); setErr(''); }}
-                  placeholder="Kod yoki havolani kiriting"
+                  placeholder="Kod yoki havola"
                 />
-                <button type="submit" className="btn btn--ghost" disabled={!code.trim()}>
+                <button type="submit" className="btn btn--glass" disabled={!code.trim()}>
                   Qo‘shilish
                 </button>
               </form>
@@ -100,28 +119,30 @@ export default function Home() {
           </div>
 
           <ul className="home__features">
-            <li><CamIcon size={18} /> HD video va shovqinsiz ovoz</li>
-            <li><ScreenIcon size={18} /> Ekranni ulashish</li>
-            <li><ChatIcon size={18} /> Real vaqtda chat va reaksiyalar</li>
-            <li><PeopleIcon size={18} /> 16 kishigacha bir xonada</li>
+            <li><CamIcon size={17} /> HD video, shovqinsiz ovoz</li>
+            <li><ScreenIcon size={17} /> Ekran ulashish</li>
+            <li><ChatIcon size={17} /> Chat va reaksiyalar</li>
+            <li><PeopleIcon size={17} /> 16 kishigacha</li>
           </ul>
         </section>
 
-        <section className="home__art">
-          <div className="art">
-            <div className="art__tile art__tile--1">Q</div>
-            <div className="art__tile art__tile--2">A</div>
-            <div className="art__tile art__tile--3">D</div>
-            <div className="art__tile art__tile--4">S</div>
+        <section className="showcase">
+          <div className="showcase__stage">
+            {SHOWCASE.map(({ cls, letter }) => (
+              <div key={cls} className={`sc-tile sc-tile--${cls}`}>
+                <div className="sc-tile__face">{letter}</div>
+                <div className="sc-tile__bar"><i /></div>
+              </div>
+            ))}
           </div>
-          <p className="home__art-caption">
-            Do‘stlaringizga faqat havolani yuboring — ular brauzerdan bir bosishda qo‘shiladi.
+          <p className="showcase__caption">
+            Havolani yuboring — ular bir bosishda ichkarida bo‘ladi
           </p>
         </section>
       </main>
 
       <footer className="home__foot">
-        QosimMeet • WebRTC asosida ishlaydi — video trafik to‘g‘ridan-to‘g‘ri qatnashchilar orasida
+        QosimMeet — WebRTC asosida. Media oqimi qatnashchilar orasida to‘g‘ridan-to‘g‘ri ketadi.
       </footer>
     </div>
   );

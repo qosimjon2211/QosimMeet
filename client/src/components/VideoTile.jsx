@@ -1,7 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { MicOffIcon, PinIcon, ScreenIcon, MoreIcon } from './Icons.jsx';
 
-const COLORS = ['#1a73e8', '#d93025', '#188038', '#f9ab00', '#9334e6', '#00897b', '#e8710a'];
+/* Yangi dizaynga mos gradientli avatarlar */
+const COLORS = [
+  'linear-gradient(135deg, #8b5cff, #22d3ee)',
+  'linear-gradient(135deg, #ff5c9d, #ffc24b)',
+  'linear-gradient(135deg, #7dffb2, #22d3ee)',
+  'linear-gradient(135deg, #ffc24b, #ff5c9d)',
+  'linear-gradient(135deg, #22d3ee, #8b5cff)',
+  'linear-gradient(135deg, #ff7a5c, #ffc24b)',
+  'linear-gradient(135deg, #a78bfa, #7dffb2)',
+];
 
 export const avatarColor = (name = '') => {
   let sum = 0;
@@ -75,8 +84,8 @@ export default function VideoTile({
       <div className="tile__footer">
         <span className="tile__name">
           {user.name}
-          {isSelf ? ' (siz)' : ''}
-          {user.isHost ? ' • host' : ''}
+          {isSelf && <small> (siz)</small>}
+          {user.isHost && <small> • tashkilotchi</small>}
         </span>
         {user.sharing && <ScreenIcon size={16} className="tile__badge-icon" />}
         {!user.micOn && (
